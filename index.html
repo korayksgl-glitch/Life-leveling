@@ -1,0 +1,510 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#ffffff" />
+  <link rel="manifest" href="manifest.webmanifest">
+  <title>Life Leveling</title>
+  <style>
+    :root{
+      --bg:#f7fafc;
+      --card:#ffffff;
+      --ink:#101828;
+      --muted:#5b6675;
+      --primary:#2f80ed;
+      --primary-weak:#e6f0ff;
+      --success:#12b76a;
+      --warning:#f59e0b;
+      --danger:#ef4444;
+      --border:#e5e7eb;
+      --shadow:0 8px 28px rgba(16,24,40,.08);
+      --radius:16px;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;background:var(--bg);color:var(--ink);
+      font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,Helvetica,Arial,sans-serif;
+      -webkit-font-smoothing:antialiased;
+    }
+    .app{max-width:720px;margin:0 auto;padding:16px 16px 28px}
+    header{
+      display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;margin-bottom:12px;
+    }
+    .title{font-size:22px;font-weight:700}
+    .streak{
+      display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:999px;
+      background:linear-gradient(180deg,#fff1cc,#ffe8a3); border:1px solid #ffd65c; position:relative;
+    }
+    .streak-glow{
+      position:absolute;inset:-4px;border-radius:999px;pointer-events:none;opacity:0;
+      box-shadow:0 0 0 6px rgba(255,214,92,.35), 0 0 24px rgba(255,184,0,.35);
+      transition:opacity .4s ease;
+    }
+    .row{display:grid;gap:12px}
+    .card{
+      background:var(--card);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:14px;
+    }
+    .meters{display:grid;gap:10px}
+    .meter{display:grid;gap:6px}
+    .meter label{font-size:13px;color:var(--muted)}
+    .bar{width:100%;height:14px;border-radius:999px;background:#eef2f7;position:relative;overflow:hidden}
+    .fill{position:absolute;inset:0 0 0 auto;width:0%;background:linear-gradient(90deg,#6aa8ff,#2f80ed);border-radius:999px;transition:width .35s ease}
+    .grid{display:grid;gap:10px}
+    .grid.tasks{grid-template-columns:1fr 1fr}
+    .btn{
+      appearance:none;cursor:pointer;border:1px solid var(--border);background:var(--card);
+      padding:12px;border-radius:12px;box-shadow:var(--shadow);text-align:left;
+      transition:transform .08s ease, border-color .2s ease, box-shadow .2s;
+    }
+    .btn:active{transform:scale(.98)}
+    .btn .name{font-weight:600}
+    .btn .meta{font-size:12px;color:var(--muted)}
+    .toolbar{display:flex;gap:8px}
+    .pill{
+      padding:8px 12px;border-radius:999px;border:1px solid var(--border);background:#fff;cursor:pointer
+    }
+    .pill.active{border-color:var(--primary);background:var(--primary-weak);color:var(--primary)}
+    .footer{display:flex;gap:10px}
+    .footer .action{flex:1;padding:12px;border-radius:12px;border:0;background:var(--primary);color:#fff;font-weight:600}
+    dialog{
+      border:0;border-radius:16px;max-width:520px;width:92vw;padding:0;overflow:hidden;
+      box-shadow:0 28px 60px rgba(16,24,40,.2)
+    }
+    .dlg-head{padding:14px 16px;border-bottom:1px solid var(--border);font-weight:700}
+    .dlg-body{padding:16px;display:grid;gap:12px}
+    .dlg-foot{padding:12px 16px;border-top:1px solid var(--border);display:flex;gap:10px;justify-content:flex-end}
+    .seg{display:flex;align-items:center;gap:12px}
+    .seg input[type="range"]{width:100%}
+    .toast{
+      position:fixed;right:16px;top:16px;background:#111827;color:#fff;border-radius:12px;padding:10px 14px;
+      opacity:0;transform:translateY(-6px);transition:opacity .2s ease, transform .2s ease;z-index:40
+    }
+    .toast.show{opacity:1;transform:translateY(0)}
+    /* Konfetti */
+    .confetti{position:fixed;top:-12px;width:8px;height:8px;border-radius:2px;opacity:.95;z-index:30;pointer-events:none}
+    .muted{color:var(--muted)}
+    .small{font-size:12px}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="title">Life Leveling</div>
+      <div class="streak" id="streakBox">
+        <div class="streak-glow" id="streakGlow"></div>
+        <div>🔥</div>
+        <div><strong id="streakVal">0</strong> Tage</div>
+      </div>
+    </header>
+
+    <section class="row meters card">
+      <div class="meter">
+        <label id="levelLabel">Level 1 • Nächstes Level: <span id="nextXp">100</span> XP</label>
+        <div class="bar"><div class="fill" id="levelFill"></div></div>
+      </div>
+      <div class="meter">
+        <label>Tagesziel: <span id="dailyNow">0</span>/<span id="dailyGoal">50</span> XP</label>
+        <div class="bar" id="dailyBar"><div class="fill" id="dailyFill"></div></div>
+      </div>
+      <div class="small muted">Gesamt-XP: <span id="totalXp">0</span></div>
+    </section>
+
+    <section class="card">
+      <div class="toolbar" id="filters">
+        <button class="pill active" data-filter="Favorit">Favoriten</button>
+        <button class="pill" data-filter="Normal">Alle Tasks</button>
+      </div>
+      <div class="grid tasks" id="taskGrid"></div>
+    </section>
+
+    <section class="footer" style="margin-top:12px">
+      <button class="action" id="endDayBtn">Tagesabschluss</button>
+    </section>
+  </div>
+
+  <!-- Dialog für variable Tasks -->
+  <dialog id="taskDialog">
+    <div class="dlg-head" id="dlgTitle">Menge wählen</div>
+    <div class="dlg-body">
+      <div class="seg">
+        <div style="width:76px" id="dlgUnit">Min</div>
+        <input type="range" id="dlgSlider" min="1" max="120" value="10" />
+        <div style="width:60px;text-align:right" id="dlgValue">10</div>
+      </div>
+      <div class="muted">Erwartete Belohnung: <strong id="dlgXp">+0 XP</strong></div>
+    </div>
+    <div class="dlg-foot">
+      <button class="pill" id="dlgCancel">Abbrechen</button>
+      <button class="pill active" id="dlgOk" style="background:var(--primary);color:#fff;border-color:var(--primary)">OK</button>
+    </div>
+  </dialog>
+
+  <div class="toast" id="toast">+10 XP</div>
+
+  <script>
+  /***************
+   * Daten/State *
+   ***************/
+  const STORAGE_KEY = 'life-leveling-state-v1';
+  const defaultState = {
+    xp: 0,
+    level: 1,
+    dailyXp: 0,
+    taskCounts: {},
+    lastDay: new Date().toISOString().slice(0,10),
+    streak: 0,
+    dailyGoal: 50
+  };
+
+  const thresholds = [100, 250, 450, 700];
+  const increment = 300;
+
+  const tasks = [
+    // Favoriten (variabel)
+    {id:'run_min', name:'Laufen', type:'variable', unit:'Minuten', base:1.0, category:'Favorit', favorite:true},
+    {id:'walkdog_min', name:'Gassi gehen', type:'variable', unit:'Minuten', base:1.0, category:'Favorit', favorite:true},
+    {id:'read_min', name:'Lesen', type:'variable', unit:'Minuten', base:1.0, category:'Favorit', favorite:true},
+    {id:'med_min', name:'Meditation', type:'variable', unit:'Minuten', base:1.0, category:'Favorit', favorite:true},
+    {id:'pushups_rep', name:'Liegestütze', type:'variable', unit:'Wiederholungen', base:0.9, category:'Favorit', favorite:true},
+    {id:'pullups_rep', name:'Pull-Ups', type:'variable', unit:'Wiederholungen', base:1.2, category:'Favorit', favorite:true},
+    {id:'steps', name:'Schritte', type:'variable', unit:'Schritte', base:0.0012, category:'Favorit', favorite:true}, // 10k ≈ 12 XP (vor Bonus)
+    {id:'run_km', name:'Joggen (km)', type:'variable', unit:'km', base:8.0, category:'Favorit', favorite:true},
+
+    // Favoriten (fix)
+    {id:'brush_m', name:'Zähneputzen Morgen', type:'fixed', xp:1, category:'Favorit', favorite:true},
+    {id:'brush_e', name:'Zähneputzen Abend', type:'fixed', xp:1, category:'Favorit', favorite:true},
+    {id:'shower', name:'Duschen', type:'fixed', xp:2, category:'Favorit', favorite:true},
+    {id:'10ksteps', name:'10.000 Schritte', type:'fixed', xp:10, category:'Favorit', favorite:true},
+
+    // Normal (variabel)
+    {id:'situps', name:'Sit-Ups', type:'variable', unit:'Wiederholungen', base:0.7, category:'Normal'},
+    {id:'stretch', name:'Dehnen', type:'variable', unit:'Minuten', base:1.0, category:'Normal'},
+    {id:'yoga', name:'Yoga', type:'variable', unit:'Minuten', base:1.0, category:'Normal'},
+    {id:'course', name:'Online-Kurs', type:'variable', unit:'Minuten', base:1.0, category:'Normal'},
+    {id:'journal', name:'Journaling', type:'variable', unit:'Minuten', base:1.0, category:'Normal'},
+    // Normal (fix / große Achievements)
+    {id:'pull5', name:'5 Pull-Ups', type:'fixed', xp:5, category:'Normal'},
+    {id:'dips5', name:'5 Dips', type:'fixed', xp:5, category:'Normal'},
+    {id:'plank1', name:'Plank 1 Min', type:'fixed', xp:5, category:'Normal'},
+    {id:'cold', name:'Kalt duschen', type:'fixed', xp:5, category:'Normal'},
+    {id:'push20', name:'20 Liegestütze', type:'fixed', xp:10, category:'Normal'},
+    {id:'pull10', name:'10 Pull-Ups', type:'fixed', xp:10, category:'Normal'},
+    {id:'push50', name:'50 Liegestütze', type:'fixed', xp:20, category:'Normal'},
+    {id:'push100', name:'100 Liegestütze', type:'fixed', xp:40, category:'Normal'},
+    {id:'hm_train', name:'Halbmarathon Training', type:'fixed', xp:50, category:'Normal'},
+    {id:'marathon', name:'Marathon (42 km)', type:'fixed', xp:100, category:'Normal'},
+  ];
+
+  let state = loadState();
+
+  /***************
+   * Utilities   *
+   ***************/
+  function loadState(){
+    try{
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if(!raw) return {...defaultState};
+      const parsed = JSON.parse(raw);
+      return {...defaultState, ...parsed};
+    }catch(e){ return {...defaultState}; }
+  }
+  function saveState(){
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  }
+  function todayISO(){ return new Date().toISOString().slice(0,10); }
+
+  // Level-Formel
+  function nextLevelXp(level){
+    if(level-1 < thresholds.length) return thresholds[level-1];
+    return increment;
+  }
+
+  // skalierte XP (sanft überproportional bis 50, dann abgeflacht)
+  function scaledXp(amount, base=1.0){
+    amount = Math.max(1, Math.floor(amount));
+    let xp;
+    if(amount <= 50){
+      xp = base * amount * Math.pow(amount, 0.15);
+    }else{
+      xp = base * (50 * Math.pow(50, 0.15)) + (amount - 50) * 1.2 * base;
+    }
+    return Math.max(1, Math.floor(xp));
+  }
+
+  // sanftes Zählen
+  function smoothAddDailyXp(totalGain){
+    let remaining = totalGain;
+    const step = Math.max(1, Math.floor(totalGain / 20));
+    const timer = setInterval(()=>{
+      const add = Math.min(step, remaining);
+      state.dailyXp += add;
+      remaining -= add;
+      updateMeters();
+      checkDailyGoal(); // kann XP in Level-Balken übertragen
+      if(remaining <= 0) clearInterval(timer);
+    }, 16);
+  }
+
+  // Toast
+  const toast = document.getElementById('toast');
+  function showToast(text){
+    toast.textContent = text;
+    toast.classList.add('show');
+    setTimeout(()=>toast.classList.remove('show'), 900);
+  }
+
+  // Glow für Streak
+  function streakGlow(){
+    const glow = document.getElementById('streakGlow');
+    glow.style.opacity = '1';
+    setTimeout(()=>glow.style.opacity='0', 500);
+  }
+
+  // Konfetti (leichtgewichtig)
+  function spawnConfetti(n=28){
+    const colors = ['#ff6b6b','#ffd93d','#6bcB77','#4d96ff','#b892ff'];
+    const W = Math.max(document.documentElement.clientWidth, window.innerWidth||0);
+    for(let i=0;i<Math.min(n,50);i++){
+      const d = document.createElement('div');
+      d.className = 'confetti';
+      d.style.left = (Math.random()*W) + 'px';
+      d.style.background = colors[i % colors.length];
+      d.style.transition = 'transform 1.2s linear, opacity 1.2s linear';
+      document.body.appendChild(d);
+      // start
+      requestAnimationFrame(()=>{
+        d.style.transform = `translateY(${window.innerHeight+40}px) rotate(${Math.random()*360}deg)`;
+        d.style.opacity = 0.9;
+      });
+      // cleanup
+      setTimeout(()=>d.remove(), 1300);
+    }
+  }
+
+  /***************
+   * UI Binding  *
+   ***************/
+  const els = {
+    levelLabel: document.getElementById('levelLabel'),
+    nextXp: document.getElementById('nextXp'),
+    levelFill: document.getElementById('levelFill'),
+    dailyNow: document.getElementById('dailyNow'),
+    dailyGoal: document.getElementById('dailyGoal'),
+    dailyFill: document.getElementById('dailyFill'),
+    dailyBar: document.getElementById('dailyBar'),
+    totalXp: document.getElementById('totalXp'),
+    taskGrid: document.getElementById('taskGrid'),
+    filters: document.getElementById('filters'),
+    endDayBtn: document.getElementById('endDayBtn'),
+    streakVal: document.getElementById('streakVal'),
+    dlg: document.getElementById('taskDialog'),
+    dlgTitle: document.getElementById('dlgTitle'),
+    dlgSlider: document.getElementById('dlgSlider'),
+    dlgUnit: document.getElementById('dlgUnit'),
+    dlgValue: document.getElementById('dlgValue'),
+    dlgXp: document.getElementById('dlgXp'),
+    dlgOk: document.getElementById('dlgOk'),
+    dlgCancel: document.getElementById('dlgCancel'),
+  };
+
+  function renderTasks(filter='Favorit'){
+    els.taskGrid.innerHTML = '';
+    const list = tasks.filter(t => filter==='Normal' ? true : t.category==='Favorit');
+    list.forEach(t=>{
+      const btn = document.createElement('button');
+      btn.className='btn';
+      const count = state.taskCounts[t.id] || 0;
+      btn.innerHTML = `
+        <div class="name">${t.name}</div>
+        <div class="meta">${t.type==='variable' ? 'variabel • '+t.unit : '+'+(t.xp)+' XP'} • benutzt ${count}×</div>
+      `;
+      btn.addEventListener('click', ()=> onTaskClick(t));
+      els.taskGrid.appendChild(btn);
+    });
+  }
+
+  // Filter
+  els.filters.addEventListener('click', (e)=>{
+    if(!(e.target instanceof HTMLElement)) return;
+    const btn = e.target.closest('.pill');
+    if(!btn) return;
+    [...els.filters.querySelectorAll('.pill')].forEach(p=>p.classList.remove('active'));
+    btn.classList.add('active');
+    const v = btn.dataset.filter;
+    renderTasks(v);
+  });
+
+  // Task-Klick
+  function onTaskClick(task){
+    if(task.type==='fixed'){
+      gainFixed(task);
+    }else{
+      openDialog(task);
+    }
+  }
+
+  function gainFixed(task){
+    const old = state.taskCounts[task.id] || 0;
+    state.taskCounts[task.id] = old + 1;
+    smoothAddDailyXp(task.xp);
+    showToast(`+${task.xp} XP`);
+    renderTasks(currentFilter());
+    saveState();
+  }
+
+  // Dialog für variable Tasks
+  let dlgTask = null;
+  function openDialog(task){
+    dlgTask = task;
+    els.dlgTitle.textContent = task.name;
+    els.dlgUnit.textContent = task.unit;
+    // sinnvolle Slider-Range
+    let min=1,max=120, val=10;
+    if(task.unit==='Wiederholungen'){ max=200; val=20; }
+    if(task.unit==='Schritte'){ min=100; max=20000; val=5000; }
+    if(task.unit==='km'){ min=1; max=30; val=5; }
+    els.dlgSlider.min=min; els.dlgSlider.max=max; els.dlgSlider.value=val;
+    els.dlgValue.textContent = val;
+    els.dlgXp.textContent = `≈ +${scaledXp(val, task.base)} XP`;
+    els.dlg.showModal();
+  }
+  els.dlgSlider.addEventListener('input', ()=>{
+    const v = Math.round(Number(els.dlgSlider.value));
+    els.dlgValue.textContent = v;
+    els.dlgXp.textContent = `≈ +${scaledXp(v, dlgTask.base)} XP`;
+  });
+  els.dlgCancel.addEventListener('click', ()=> els.dlg.close());
+  els.dlgOk.addEventListener('click', ()=>{
+    const amount = Math.round(Number(els.dlgSlider.value));
+    const gain = scaledXp(amount, dlgTask.base);
+    const old = state.taskCounts[dlgTask.id] || 0;
+    state.taskCounts[dlgTask.id] = old + 1; // ein Task-Event
+    smoothAddDailyXp(gain);
+    showToast(`+${gain} XP`);
+    els.dlg.close();
+    renderTasks(currentFilter());
+    saveState();
+  });
+
+  // Tagesabschluss & Streak
+  els.endDayBtn.addEventListener('click', ()=>{
+    // Rest übertragen
+    if(state.dailyXp>0){
+      state.xp += Math.floor(state.dailyXp);
+      state.dailyXp = 0;
+      checkLevelUp();
+    }
+    // Streak
+    const last = state.lastDay ? new Date(state.lastDay) : new Date();
+    const today = new Date(todayISO());
+    const diff = (today - last)/(1000*60*60*24);
+    if(diff === 1){
+      state.streak += 1;
+      streakGlow();
+    }else if(diff > 1){
+      state.streak = 1; // heutiger Tag als Neustart
+    } else {
+      // Gleichertag → nichts
+      if(state.streak===0) state.streak=1;
+    }
+    state.lastDay = todayISO();
+    // Reset Tagesdaten
+    state.taskCounts = {};
+    updateMeters();
+    renderTasks(currentFilter());
+    saveState();
+    showToast('✅ Tag abgeschlossen');
+  });
+
+  function currentFilter(){
+    const active = els.filters.querySelector('.pill.active');
+    return active ? active.dataset.filter : 'Favorit';
+    }
+
+  /*****************
+   * Balken/Level  *
+   *****************/
+  function checkDailyGoal(){
+    while(state.dailyXp >= state.dailyGoal){
+      // Glow-Effekt am Tagesbalken
+      dailyGlow();
+      spawnConfetti(26);
+      // Übertragen
+      state.xp += state.dailyGoal;
+      state.dailyXp -= state.dailyGoal;
+      checkLevelUp();
+    }
+    updateMeters();
+    saveState();
+  }
+
+  function dailyGlow(){
+    const bar = els.dailyBar;
+    const oldH = bar.style.height || '14px';
+    bar.style.transition = 'height .15s ease';
+    bar.style.height = '18px';
+    setTimeout(()=>{ bar.style.height = oldH; }, 150);
+  }
+
+  function checkLevelUp(){
+    let leveled=false;
+    while(true){
+      const need = nextLevelXp(state.level);
+      if(state.xp >= need){
+        state.level += 1;
+        state.xp -= need;
+        leveled=true;
+      }else break;
+    }
+    if(leveled){
+      spawnConfetti(32);
+      alert(`⭐ Level Up! Du bist jetzt Level ${state.level}.`);
+    }
+    updateMeters();
+  }
+
+  function updateMeters(){
+    // Labels
+    els.totalXp.textContent = Math.floor(state.xp);
+    els.dailyNow.textContent = Math.floor(state.dailyXp);
+    els.dailyGoal.textContent = state.dailyGoal;
+    els.levelLabel.textContent = `Level ${state.level} • Nächstes Level: `;
+    els.nextXp.textContent = nextLevelXp(state.level);
+
+    // Fills
+    const lvlNeed = nextLevelXp(state.level);
+    const lvlPct = Math.max(0, Math.min(100, Math.floor((state.xp / lvlNeed)*100)));
+    els.levelFill.style.width = lvlPct + '%';
+
+    const dayPct = Math.max(0, Math.min(100, Math.floor((state.dailyXp / state.dailyGoal)*100)));
+    els.dailyFill.style.width = dayPct + '%';
+
+    // Streak
+    els.streakVal.textContent = state.streak;
+  }
+
+  /***************
+   * Boot        *
+   ***************/
+  function boot(){
+    // Initiale Streak-Startlogik (erster Start)
+    if(!state.lastDay){
+      state.lastDay = todayISO();
+      state.streak = 1;
+    }
+    // UI
+    renderTasks('Favorit');
+    updateMeters();
+    // PWA Service Worker registrieren (optional)
+    if('serviceWorker' in navigator){
+      navigator.serviceWorker.register('./sw.js').catch(()=>{});
+    }
+    // iOS „standalone” Fix: nichts nötig, PWA Manifest reicht
+  }
+
+  boot();
+  </script>
+</body>
+</html>
